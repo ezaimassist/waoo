@@ -2,3 +2,6 @@ node_modules
 dist
 .nos-assets
 *.NOS
+client/public/nos
+__pycache__
+*.pyc

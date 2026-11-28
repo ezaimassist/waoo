@@ -1,0 +1,86 @@
+"""Esporta in client/public/nos (IGNORATA da git: asset Gameforge) gli sprite e gli atlanti UI usati dal client.
+Uso: python3 -I tools/export_web_assets.py <cartella con i .NOS> <cartella client/public/nos> <cartella parser (mappe)> [skin mostri, es. 24,30,7]"""
+import sys, os, json, shutil
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from compose import Pool
+from sprite import to_image
+from nosx import read_nt
+from PIL import Image
+import struct
+
+src, dst = sys.argv[1], sys.argv[2]
+parser_dir = sys.argv[3]
+skins = [int(x) for x in (sys.argv[4] if len(sys.argv) > 4 else '24,30,7').split(',')]
+os.makedirs(dst + '/sprites', exist_ok=True); os.makedirs(dst + '/ui', exist_ok=True)
+pool = Pool(src)
+
+# Indice di posa: 1 = in piedi, vista 3/4 (stesso indice per corpo, testa e capelli; verificato a occhio).
+POSE = 1
+LAYERS = {
+    'body.m': 131072 + POSE,   # tuta grigia di base (primo gruppo dei corpi 0x20000+)
+    'head.m': 4000 + POSE,
+    'hair.A': 34116 + POSE,   # coda
+    'hair.B': 34000 + POSE,   # codini
+}
+meta = {}
+for name, sid in LAYERS.items():
+    fr = pool.entry(sid)
+    w, h, ax, ay, px = fr[0]
+    to_image(w, h, px).save(f'{dst}/sprites/{name}.png')
+    meta[name] = {'id': sid, 'w': w, 'h': h, 'ax': ax, 'ay': ay, 'frames': len(fr)}
+json.dump(meta, open(dst + '/sprites.json', 'w'), indent=1)
+
+# Atlanti UI (NStpuData_UK): selezione/creazione personaggio.
+def tex(r):
+    w, h = struct.unpack_from('<HH', r, 0)
+    if len(r) == 8 + w * h * 4: return Image.frombuffer('RGBA', (w, h), r[8:], 'raw', 'BGRA', 0, 1)
+    return to_image(w, h, r[8:8 + w * h * 2])   # variante a 16 bit (ARGB4444)
+for fname, eid, out in [('NStpuData_UK03.NOS', 1593835571, 'select'), ('NStpuData_UK00.NOS', 1593835572, 'create')]:
+    _, ents = read_nt(os.path.join(src, fname))
+    r = next(x['raw'] for x in ents if x['id'] == eid)
+    tex(r).save(f'{dst}/ui/{out}.png')
+print('esportati', len(meta), 'sprite e 2 atlanti in', dst)
+
+# Mappe: griglia di camminabilità (stesso file che legge il server), solo mappa 1 per ora.
+os.makedirs(dst + '/maps', exist_ok=True)
+for mid in (1,):
+    shutil.copy(os.path.join(parser_dir, 'map', str(mid)), f'{dst}/maps/{mid}.bin')
+
+# Mostri: NSmp, id sprite = skin*8 + direzione (verificato per skin 24 e 7), frame 0 di ogni direzione.
+os.makedirs(dst + '/mobs', exist_ok=True)
+from sprite import parse_entry
+want = {s * 8 + d: (s, d) for s in skins for d in range(8)}
+mobs = {}
+for fname in sorted(os.listdir(src)):
+    if not (fname.startswith('NSmpData') and len(fname) == 14): continue
+    _, ents = read_nt(os.path.join(src, fname))
+    for x in ents:
+        if x['id'] in want:
+            fr = parse_entry(x['raw'])
+            if not fr: continue
+            sk, d = want[x['id']]
+            w, h, ax, ay, px = fr[0]
+            to_image(w, h, px).save(f'{dst}/mobs/{sk}_{d}.png')
+            mobs.setdefault(str(sk), {})[str(d)] = {'w': w, 'h': h, 'ax': ax, 'ay': ay, 'frames': len(fr)}
+json.dump(mobs, open(dst + '/mobs.json', 'w'), indent=1)
+
+# Terreno: una texture reale del mondo (NStpData03, id 419: erba, 128x128, 32 bit) per riempire la mappa.
+_, ents = read_nt(os.path.join(src, 'NStpData03.NOS'))
+r = next(x['raw'] for x in ents if x['id'] == 419)
+tex(r).save(dst + '/ground.png')
+print('mappe: 1; mostri (skin):', skins, '; terreno ok')
+
+# Elenco mostri: vnum -> skin (SETTING[0] di monster.dat) e nome inglese (file lingua UK).
+names = {}
+for line in open(os.path.join(parser_dir, '_code_uk_monster.txt'), encoding='latin-1').read().replace('\r', '\n').split('\n'):
+    k = line.split('\t')
+    if len(k) >= 2: names[k[0]] = k[1]
+monsters = {}
+cur = None
+for line in open(os.path.join(parser_dir, 'monster.dat'), encoding='latin-1').read().split('\n'):
+    t = [x for x in line.split('\t') if x != '']
+    if len(t) >= 2 and t[0] == 'VNUM': cur = int(t[1]); monsters[cur] = {'skin': 0, 'name': ''}
+    elif cur is not None and len(t) >= 2 and t[0] == 'NAME': monsters[cur]['name'] = names.get(t[1], '')
+    elif cur is not None and len(t) >= 2 and t[0] == 'SETTING': monsters[cur]['skin'] = int(t[1])
+json.dump(monsters, open(dst + '/monsters.json', 'w'))
+print('monsters.json:', len(monsters), 'vnum')

@@ -1,124 +1,127 @@
-import { Application, Container, Graphics } from "pixi.js";
-import { toScreen, toTile, TILE_H, TILE_W } from "./iso";
+import { Application, Container } from "pixi.js";
 import { createCharacter, deleteCharacter, enterWorld, login, LoginError, validateCharacterName, type WorldConnection } from "./session";
 import type { CharacterEntry } from "./protocol/packets";
+import { loadAssets, type NosAssets } from "./scenes/assets";
+import { charCreateScene, charSelectScene, DESIGN_H, DESIGN_W } from "./scenes/charscreens";
+import { GameController } from "./game/controller";
 
-const MAP_W = 20, MAP_H = 20;
 const hud = document.getElementById("hud")!;
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const gatewayUrl = new URLSearchParams(location.search).get("ws") ?? `ws://${location.hostname}:8080`;
 
+let app: Application;
+let view: Container; // scena corrente, scalata nella finestra (design 1024x640)
+let renderer = "?";
+let conn: WorldConnection | undefined;
+let assets: NosAssets | undefined;
+let inGame = false;
+
+function fit() {
+  if (!view || inGame) return;
+  const s = Math.min(app.screen.width / DESIGN_W, app.screen.height / DESIGN_H);
+  view.scale.set(s);
+  view.position.set((app.screen.width - DESIGN_W * s) / 2, (app.screen.height - DESIGN_H * s) / 2);
+  placeInput();
+}
+
+let inputAt: { x: number; y: number } | null = null;
+function placeInput() {
+  const input = $<HTMLInputElement>("cname");
+  if (!inputAt || !view) { input.hidden = true; return; }
+  const r = app.canvas.getBoundingClientRect();
+  const sx = r.width / app.screen.width;
+  input.style.left = `${r.left + (view.x + inputAt.x * view.scale.x) * sx}px`;
+  input.style.top = `${r.top + (view.y + inputAt.y * view.scale.y) * sx}px`;
+  input.hidden = false;
+}
+
+/** Scena di gioco: a schermo intero, senza ridimensionamento del design 1024x640. */
+function setGameView(root: Container) {
+  if (view && view.parent) { app.stage.removeChild(view); if (!view.destroyed) view.destroy({ children: true }); }
+  inGame = true; inputAt = null; placeInput();
+  view = root; app.stage.addChild(view);
+}
+
+function setScene(root: Container, inputPos: { x: number; y: number } | null = null) {
+  if (view) { app.stage.removeChild(view); view.destroy({ children: true }); }
+  view = root; app.stage.addChild(view); inputAt = inputPos; fit();
+}
+
+let toastTimer: number | undefined;
+function toast(msg: string) {
+  const t = $("toast"); t.textContent = msg; t.hidden = false;
+  clearTimeout(toastTimer); toastTimer = window.setTimeout(() => { t.hidden = true; }, 4500);
+}
+
 async function startRenderer() {
   // WebGPU se disponibile, altrimenti fallback automatico su WebGL.
-  const app = new Application();
-  await app.init({
-    resizeTo: window, background: "#101820", antialias: true,
-    preference: "webgpu", resolution: Math.min(window.devicePixelRatio, 2), autoDensity: true,
-  });
+  app = new Application();
+  await app.init({ resizeTo: window, background: "#0b1420", antialias: true, preference: "webgpu", resolution: Math.min(window.devicePixelRatio, 2), autoDensity: true });
   $("game").appendChild(app.canvas);
+  app.renderer.on("resize", fit);
+  renderer = (app.renderer as { name?: string }).name ?? "?";
+  hud.textContent = `renderer: ${renderer}`;
+}
 
-  const world = new Container();
-  app.stage.addChild(world);
-  // Mappa isometrica placeholder (da sostituire con mappe/sprite reali).
-  const ground = new Graphics();
-  for (let y = 0; y < MAP_H; y++) for (let x = 0; x < MAP_W; x++) {
-    const p = toScreen(x, y);
-    ground.poly([p.x, p.y, p.x + TILE_W / 2, p.y + TILE_H / 2, p.x, p.y + TILE_H, p.x - TILE_W / 2, p.y + TILE_H / 2])
-      .fill((x + y) % 2 ? 0x2a4a3a : 0x335a46).stroke({ width: 1, color: 0x1c3328 });
-  }
-  world.addChild(ground);
-  const center = () => world.position.set(app.screen.width / 2, 40);
-  center(); app.renderer.on("resize", center);
+interface Session { user: string; pass: string; account: string; channel: string; chars: CharacterEntry[] }
+let session: Session | undefined;
 
-  app.stage.eventMode = "static"; app.stage.hitArea = app.screen;
-  app.stage.on("pointerdown", (e) => {
-    const t = toTile(e.global.x - world.x, e.global.y - world.y - TILE_H / 2);
-    if (t.x < 0 || t.y < 0 || t.x >= MAP_W || t.y >= MAP_H) return;
-    console.debug("tile", t.x, t.y); // TODO: pacchetto di movimento reale (walk)
+function showSelect(selected = 0) {
+  if (!session || !assets) return;
+  setScene(charSelectScene(assets, session.chars, session.channel, {
+    onCreate: (slot) => showCreate(slot),
+    onDelete: async (slot) => {
+      const c = session!.chars.find((x) => x.slot === slot);
+      if (!c || !confirm(`Eliminare ${c.name}?`)) return;
+      try { session!.chars = await deleteCharacter(conn!, slot, session!.pass); showSelect(slot); }
+      catch (e) { toast(e instanceof Error ? e.message : String(e)); }
+    },
+    onStart: async (slot) => {
+      try {
+        const gc = new GameController(app, conn!, assets!, setGameView, toast);
+        await gc.start(slot);
+      } catch (e) { inGame = false; toast(e instanceof Error ? e.message : String(e)); }
+    },
+  }, selected));
+}
+
+function showCreate(slot: number) {
+  if (!assets || !conn || !session) return;
+  const input = $<HTMLInputElement>("cname"); input.value = "";
+  const scene = charCreateScene(assets, {
+    onCancel: () => { inputAt = null; placeInput(); showSelect(slot); },
+    onCreate: async (look) => {
+      const name = input.value.trim();
+      const bad = validateCharacterName(name);
+      if (bad) { toast(bad); return; }
+      scene.setBusy(true);
+      try {
+        session!.chars = await createCharacter(conn!, { name, slot, ...look });
+        inputAt = null; placeInput(); showSelect(slot);
+      } catch (e) { toast(e instanceof Error ? e.message : String(e)); scene.setBusy(false); }
+    },
   });
-  return (app.renderer as { name?: string }).name ?? "?";
-}
-
-let conn: WorldConnection | undefined;
-
-const HAIR_COLORS: [number, string][] = [[0, "Viola scuro"], [1, "Giallo"], [2, "Blu"], [3, "Viola"], [4, "Arancione"], [5, "Marrone"], [6, "Verde"], [7, "Grigio scuro"], [8, "Azzurro"], [9, "Rosa"], [15, "Nero"], [99, "Bianco"]];
-$("ccolor").innerHTML = HAIR_COLORS.map(([v, n]) => `<option value="${v}">${n}</option>`).join("");
-
-const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
-let session: { user: string; pass: string; account: string; channel: string; chars: CharacterEntry[] } | undefined;
-
-function showHud() {
-  if (!session) return;
-  const chars = session.chars.length ? session.chars.map((c) => `  [${c.slot}] ${c.name} lv.${c.level}`).join("\n") : "  (nessun personaggio)";
-  hud.textContent = `renderer: ${renderer}\naccount: ${session.account} su ${session.channel}\npersonaggi:\n${chars}`;
-}
-
-function renderChars() {
-  if (!session) return;
-  const list = $("charlist");
-  list.innerHTML = session.chars.length
-    ? session.chars.map((c) => `<div class="char"><span>${esc(c.name)} · lv.${c.level}</span><button class="secondary" data-del="${c.slot}">Elimina</button></div>`).join("")
-    : "<div>Nessun personaggio: creane uno.</div>";
-  const full = session.chars.length >= 4;
-  $("newchar").hidden = full;
-  showHud();
+  setScene(scene.root, scene.nameAt);
 }
 
 async function doLogin(user: string, pass: string) {
-  const msg = $("msg");
-  const say = (t: string, ok = false) => { msg.textContent = t; msg.className = ok ? "ok" : ""; };
+  const say = (t: string) => { $("msg").textContent = t; $("msg").className = "ok"; };
   const gw = { url: gatewayUrl };
-  say("Login in corso…", true);
+  say("Login in corso…");
   const ns = await login(gw, user, pass);
   const channel = ns.channels[0];
   if (!channel) throw new LoginError("Nessun canale disponibile");
-  say(`Connessione a ${channel.name}…`, true);
+  say(`Connessione a ${channel.name}…`);
   const entry = await enterWorld(gw, ns, channel, user, pass);
   conn = entry.connection;
-  conn.onClose = () => { hud.textContent += "\nconnessione persa"; };
+  conn.onClose = () => toast("Connessione persa");
   session = { user, pass, account: ns.accountName, channel: channel.name, chars: entry.characters };
+  say("Caricamento risorse…");
+  assets = await loadAssets();
   $("login").remove();
-  $("chars").hidden = false;
-  renderChars();
+  hud.hidden = true;
+  showSelect(0);
 }
-
-$("newchar").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  if (!conn || !session) return;
-  const msg = $("cmsg"), btn = $<HTMLButtonElement>("cgo");
-  const name = $<HTMLInputElement>("cname").value.trim();
-  const bad = validateCharacterName(name);
-  if (bad) { msg.textContent = bad; return; }
-  const slot = [0, 1, 2, 3].find((s) => !session!.chars.some((c) => c.slot === s));
-  if (slot === undefined) { msg.textContent = "Slot esauriti"; return; }
-  btn.disabled = true; msg.textContent = "";
-  try {
-    session.chars = await createCharacter(conn, {
-      name, slot,
-      gender: Number($<HTMLSelectElement>("cgender").value),
-      hairStyle: Number($<HTMLSelectElement>("chair").value),
-      hairColor: Number($<HTMLSelectElement>("ccolor").value),
-    });
-    $<HTMLInputElement>("cname").value = "";
-    renderChars();
-  } catch (err) { msg.textContent = err instanceof Error ? err.message : String(err); }
-  finally { btn.disabled = false; }
-});
-
-$("charlist").addEventListener("click", async (e) => {
-  const btn = (e.target as HTMLElement).closest<HTMLButtonElement>("button[data-del]");
-  if (!btn || !conn || !session) return;
-  const slot = Number(btn.dataset.del);
-  const c = session.chars.find((x) => x.slot === slot);
-  if (!c || !confirm(`Eliminare ${c.name}?`)) return;
-  try { session.chars = await deleteCharacter(conn, slot, session.pass); renderChars(); }
-  catch (err) { $("cmsg").textContent = err instanceof Error ? err.message : String(err); }
-});
-
-let renderer = "?";
-void startRenderer()
-  .then((name) => { renderer = name; hud.textContent = `renderer: ${renderer}\naccedi per continuare`; })
-  .catch((e) => { hud.textContent = "errore grafica: " + e; });
 
 $("form").addEventListener("submit", async (e) => {
   e.preventDefault();
@@ -131,3 +134,5 @@ $("form").addEventListener("submit", async (e) => {
     btn.disabled = false;
   }
 });
+
+startRenderer().catch((e) => { hud.textContent = "errore grafica: " + e; });

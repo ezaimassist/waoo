@@ -10,6 +10,7 @@ start = int(sys.argv[3]) if len(sys.argv) > 3 else 0
 count = int(sys.argv[4]) if len(sys.argv) > 4 else 60
 cell = int(sys.argv[5]) if len(sys.argv) > 5 else 120
 _, ents = read_nt(arch)
+minid = int(os.environ.get('MINID', 0)); maxid = int(os.environ.get('MAXID', 1 << 30)); ents = [x for x in ents if minid <= x['id'] <= maxid]
 cols = 12; rows = (count + cols - 1) // cols
 sheet = Image.new('RGBA', (cols * cell, rows * (cell + 14)), (70, 70, 70, 255)); d = ImageDraw.Draw(sheet)
 k = 0

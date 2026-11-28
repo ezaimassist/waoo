@@ -16,19 +16,9 @@
     #login button:disabled { opacity: .6; }
     #msg { min-height: 1.4em; font-size: 14px; color: #ffb4a8; }
     #msg.ok { color: #9fe3b8; }
-    #chars { position: fixed; inset: 0; display: grid; place-items: center; background: #101820ee; z-index: 2; overflow: auto; touch-action: pan-y; }
-    #chars[hidden] { display: none; }
-    .panel { display: grid; gap: 10px; width: min(340px, calc(100vw - 32px)); padding: 16px 0; }
-    .panel form { display: grid; gap: 10px; }
-    .panel input, .panel select, .panel button { font: inherit; padding: 12px; border-radius: 8px; border: 1px solid #36505f; background: #182733; color: inherit; }
-    .panel button { background: #2f7d5b; border-color: #2f7d5b; cursor: pointer; }
-    .panel button.secondary { background: #182733; border-color: #36505f; padding: 8px 12px; }
-    .panel button:disabled { opacity: .6; }
-    .panel form[hidden] { display: none; }
-    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-    .char { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 12px; background: #182733; border-radius: 8px; }
-    h2 { margin: 6px 0 0; font-size: 16px; }
-    #cmsg { min-height: 1.4em; font-size: 14px; color: #ffb4a8; }
+    #cname { position: fixed; z-index: 3; transform: translate(-50%, -50%); width: 260px; padding: 10px 12px; font: inherit; font-weight: 600; text-align: center; border-radius: 10px; border: 2px solid #6fb6e8; background: #0e1a26dd; color: #fff; }
+    #cname[hidden], #toast[hidden] { display: none; }
+    #toast { position: fixed; z-index: 4; left: 50%; bottom: 18px; transform: translateX(-50%); max-width: calc(100vw - 32px); padding: 10px 16px; border-radius: 10px; background: #1d2b3ae6; color: #ffd9a8; font-size: 14px; text-align: center; }
     h1 { margin: 0 0 4px; font-size: 22px; }
   </style>
 </head>
@@ -44,23 +34,8 @@
       <div id="msg" role="status"></div>
     </form>
   </div>
-  <div id="chars" hidden>
-    <div class="panel">
-      <h1>Personaggi</h1>
-      <div id="charlist"></div>
-      <form id="newchar" autocomplete="off">
-        <h2>Nuovo personaggio</h2>
-        <input id="cname" placeholder="Nome (3-15 caratteri)" maxlength="15" required />
-        <div class="row">
-          <select id="cgender"><option value="0">Maschio</option><option value="1">Femmina</option></select>
-          <select id="chair"><option value="0">Capelli A</option><option value="1">Capelli B</option><option value="2">Capelli C</option><option value="3">Capelli D</option><option value="4">Calvo</option></select>
-        </div>
-        <select id="ccolor"></select>
-        <button id="cgo" type="submit">Crea</button>
-        <div id="cmsg" role="status"></div>
-      </form>
-    </div>
-  </div>
+  <input id="cname" placeholder="Nome (3-15 caratteri)" maxlength="15" autocomplete="off" hidden />
+  <div id="toast" role="status" hidden></div>
   <script type="module" src="/src/main.ts"></script>
 </body>
 </html>
