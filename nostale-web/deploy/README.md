@@ -13,7 +13,7 @@ giocatore ──https──▶ pokegrounds.it        (portale: registrazione, ac
 
 ## Prima di iniziare
 - VPS **Windows Server 2022**; con 6 GB di RAM va bene, la prima ricompilazione è solo più lenta.
-- Su Register.it due record DNS **A** verso l'IP della VPS: `pokegrounds.it` e `gioca.pokegrounds.it` (servono per HTTPS).
+- Su Register.it tre record DNS **A** verso l'IP della VPS: `pokegrounds.it`, `www` e `gioca` (servono per HTTPS; `www` reindirizza a `pokegrounds.it`).
 - Desktop remoto funzionante e password amministratore robusta.
 
 ## Installazione

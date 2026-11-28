@@ -7,6 +7,11 @@ __DOMAIN__ {
 	reverse_proxy 127.0.0.1:5099
 }
 
+# www -> dominio principale (reindirizzamento permanente, mantiene il percorso).
+www.__DOMAIN__ {
+	redir https://__DOMAIN__{uri} permanent
+}
+
 # Gioco (ClientLab --serve). Il game host accetta solo richieste per 127.0.0.1:8077:
 # il proxy riscrive Host e Origin. Gli header COOP/COEP necessari al gioco li invia già ClientLab.
 __PLAY_DOMAIN__ {
