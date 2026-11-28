@@ -18,6 +18,17 @@ www.pokegrounds.it {
 # Gioco: ClientLab --serve su 127.0.0.1:8077. Il game host accetta solo Host/Origin 127.0.0.1:8077,
 # quindi il proxy li riscrive. Gli header COOP/COEP richiesti dal gioco li invia già ClientLab.
 gioca.pokegrounds.it {
+	# Mai verso Gameforge: gli endpoint di accesso Gameforge di ClientLab (/auth/*) sono disattivati.
+	@gameforge path /auth/*
+	respond @gameforge "Accesso Gameforge disattivato su questo server: entra da https://pokegrounds.it" 403
+
+	# Il gioco si apre solo con un codice monouso del portale. Senza ?auth= (o con ?login=gameforge) si torna al portale,
+	# invece di mostrare la schermata di accesso Gameforge del client.
+	@gflogin query login=gameforge
+	redir @gflogin https://pokegrounds.it 302
+	@noauth expression `{path} == "/" && {query.auth} == ""`
+	redir @noauth https://pokegrounds.it 302
+
 	reverse_proxy 127.0.0.1:8077 {
 		header_up Host 127.0.0.1:8077
 		header_up Origin http://127.0.0.1:8077

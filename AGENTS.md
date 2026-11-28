@@ -132,6 +132,9 @@ verso NosVille Meadows è nell'angolo nord-est della mappa.
 | Download del client interrotto ("response ended prematurely") | Connessione instabile sui file grandi | Ripeti Prepare: riprende e verifica gli SHA-1 |
 | Certificati HTTPS non rilasciati | DNS non propagati o porta 80 chiusa dal provider | Ricontrolla il paragrafo 2, poi riavvia Caddy |
 | Errore "Error loading libcef.dll" nel client | Browser interno del gioco (news/item-shop) | Non blocca il gioco |
+| Pagina del gioco con "Sign in with Gameforge" e blocco per "troppe richieste" | Quel pulsante di ClientLab accede ai server **veri** di Gameforge (endpoint `/auth/*`); il limite arriva da Gameforge | Il Caddyfile blocca `/auth/*` e rimanda al portale chi apre il gioco senza `?auth=`. Non usare mai quel pulsante; entra sempre da `https://pokegrounds.it` |
+| La pagina del gioco resta su "starting…" su un telefono | Il client completo (ClientLab) funziona solo su Chrome/Edge da computer | Usa un PC; il supporto mobile è da fare |
+| Ricaricando la pagina del gioco compare il login del client | Il codice `?auth=` è monouso: ricaricando viene riusato e rifiutato | Rientra dal portale per avere un codice nuovo |
 
 Log: `C:\nos\logs\<servizio>.log` e `.err.log` (master, login, world, webapi, portal, clientlab, caddy).
 
