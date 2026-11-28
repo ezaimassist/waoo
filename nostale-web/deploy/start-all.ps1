@@ -15,13 +15,13 @@ $env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
 $Build = "$Root\NosCore\build\net11.0"
 
 function Start-Part($name, $file, $arguments, $dir, [hashtable]$envs = @{}) {
-    if (-not (Test-Path $file)) { Note "ERRORE $name: manca $file"; return }
+    if (-not (Test-Path $file)) { Note "ERRORE ${name}: manca $file"; return }
     foreach ($k in $envs.Keys) { Set-Item "env:$k" $envs[$k] }
     try {
         Start-Process -FilePath $file -ArgumentList $arguments -WorkingDirectory $dir -WindowStyle Hidden `
             -RedirectStandardOutput "$Logs\$name.log" -RedirectStandardError "$Logs\$name.err.log"
         Note "avviato $name"
-    } catch { Note "ERRORE $name: $_" }
+    } catch { Note "ERRORE ${name}: $_" }
     foreach ($k in $envs.Keys) { Remove-Item "env:$k" -ErrorAction SilentlyContinue }
 }
 function Wait-Port($name, $port, $seconds) {
@@ -31,7 +31,7 @@ function Wait-Port($name, $port, $seconds) {
         try { $c.Connect('127.0.0.1', $port); $c.Close(); Note "OK $name risponde sulla porta $port"; return $true } catch { } finally { $c.Dispose() }
         Start-Sleep 2
     }
-    Note "ERRORE $name: la porta $port non risponde dopo $seconds s (vedi $Logs\$name.err.log e $name.log)"
+    Note "ERRORE ${name}: la porta $port non risponde dopo $seconds s (vedi $Logs\${name}.err.log e ${name}.log)"
     return $false
 }
 

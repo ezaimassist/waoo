@@ -24,8 +24,8 @@ if (Test-Path "$Logs\start-all.log") { Get-Content "$Logs\start-all.log" } else 
 
 foreach ($name in $services.Keys) {
     if (Up $services[$name]) { continue }
-    Write-Host "`n== $name: ultime righe di errore" -ForegroundColor Yellow
-    foreach ($f in "$Logs\$name.err.log", "$Logs\$name.log") {
+    Write-Host "`n== ${name}: ultime righe di errore" -ForegroundColor Yellow
+    foreach ($f in "$Logs\${name}.err.log", "$Logs\${name}.log") {
         if (Test-Path $f) {
             Write-Host "-- $f"
             Get-Content $f -Tail 25 | Where-Object { $_ -notmatch 'DBUG|Wolverine|PingChannel' } |
