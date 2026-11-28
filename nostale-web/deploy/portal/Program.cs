@@ -10,7 +10,8 @@ using Npgsql;
 var builder = WebApplication.CreateBuilder(args);
 var cfg = builder.Configuration;
 string Conf(string key, string fallback) => cfg[key] ?? Environment.GetEnvironmentVariable(key) ?? fallback;
-var db = Conf("PORTAL_DB", "Host=localhost;Port=5432;Database=noscore;Username=postgres;Password=password");
+// Stessa password dei server NosCore (DB_PASSWORD, generata da setup-vps.ps1); "password" solo per sviluppo locale.
+var db = Conf("PORTAL_DB", "Host=localhost;Port=5432;Database=noscore;Username=postgres;Password=" + Conf("DB_PASSWORD", "password"));
 var webApi = Conf("PORTAL_WEBAPI", "http://127.0.0.1:7001").TrimEnd('/');
 var gameUrl = Conf("PORTAL_GAME_URL", "https://gioca.pokegrounds.it/");
 // Dietro Caddy: l'IP vero del giocatore arriva in X-Forwarded-For (fidato solo se la richiesta viene dal proxy locale).
