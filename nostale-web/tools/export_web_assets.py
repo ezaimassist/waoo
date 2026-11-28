@@ -61,7 +61,8 @@ print('mappe:', len(os.listdir(dst + '/maps')), 'griglie,', len(maps), 'nomi')
 os.makedirs(dst + '/mobs', exist_ok=True)
 from sprite import parse_entry
 mobs = {}
-for fname in sorted(os.listdir(src)):
+SKIP_MOBS = bool(os.environ.get('SKIP_MOBS'))   # le skin richiedono molti minuti: SKIP_MOBS=1 per rigenerare solo il resto
+for fname in ([] if SKIP_MOBS else sorted(os.listdir(src))):
     if not (fname.startswith('NSmpData') and len(fname) == 14): continue
     _, ents = read_nt(os.path.join(src, fname))
     for x in ents:
@@ -74,8 +75,9 @@ for fname in sorted(os.listdir(src)):
             strip.paste(to_image(w, h, px), (ox, 0)); meta.append([ox, w, h, ax, ay]); ox += w
         strip.save(f'{dst}/mobs/{sk}_{d}.png')
         mobs.setdefault(str(sk), {})[str(d)] = meta
-json.dump(mobs, open(dst + '/mobs.json', 'w'))
-print('skin esportate:', len(mobs))
+if not SKIP_MOBS:
+    json.dump(mobs, open(dst + '/mobs.json', 'w'))
+    print('skin esportate:', len(mobs))
 
 # Terreno: una texture reale del mondo (NStpData03, id 419: erba, 128x128, 32 bit) per riempire la mappa.
 _, ents = read_nt(os.path.join(src, 'NStpData03.NOS'))
@@ -97,3 +99,29 @@ for line in open(os.path.join(parser_dir, 'monster.dat'), encoding='latin-1').re
     elif cur is not None and len(t) >= 2 and t[0] == 'SETTING': monsters[cur]['skin'] = int(t[1])
 json.dump(monsters, open(dst + '/monsters.json', 'w'))
 print('monsters.json:', len(monsters), 'vnum')
+
+# Oggetti: nome inglese, tasca, prezzo, tipo/sottotipo, slot equipaggiamento, livello minimo, id icona (INDEX[4] -> NSipData).
+inames = {}
+for line in open(os.path.join(parser_dir, '_code_uk_Item.txt'), encoding='latin-1').read().replace('\r', '\n').split('\n'):
+    k = line.split('\t')
+    if len(k) >= 2: inames[k[0]] = k[1]
+items, cur = {}, None
+for line in open(os.path.join(parser_dir, 'Item.dat'), encoding='latin-1').read().split('\n'):
+    t = [x for x in line.split('\t') if x != '']
+    if not t: continue
+    if t[0] == 'VNUM' and len(t) >= 3: cur = int(t[1]); items[cur] = {'price': int(t[2]), 'name': '', 'icon': cur, 'pocket': 1, 'type': 0, 'sub': 0, 'eq': 0, 'lvl': 0}
+    elif cur is None: continue
+    elif t[0] == 'NAME' and len(t) >= 2: items[cur]['name'] = inames.get(t[1], '').replace('^', ' ')
+    elif t[0] == 'INDEX' and len(t) >= 6:
+        items[cur].update({'pocket': int(t[1]), 'type': int(t[2]), 'sub': int(t[3]), 'eq': int(t[4]), 'icon': int(t[5])})
+    elif t[0] == 'LEVEL' and len(t) >= 2: items[cur]['lvl'] = int(t[1])
+json.dump(items, open(dst + '/items.json', 'w'))
+# Icone: NSipData, una per file (gli oggetti che il giocatore vede sono pochi: il client le carica su richiesta).
+os.makedirs(dst + '/icons', exist_ok=True)
+_, ents = read_nt(os.path.join(src, 'NSipData.NOS'))
+n = 0
+for x in ents:
+    fr = parse_entry(x['raw'])
+    if fr:
+        w, h, ax, ay, px = fr[0]; to_image(w, h, px).save(f"{dst}/icons/{x['id']}.png"); n += 1
+print('oggetti:', len(items), '; icone:', n)

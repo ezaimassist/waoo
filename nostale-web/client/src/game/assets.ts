@@ -9,6 +9,7 @@ export interface GameAssets {
   ground: Texture;
   monsters: Record<string, { skin: number; name: string }>;
   mapNames: Record<string, string>;
+  items: Record<string, import("./items").ItemInfo>;
   mobMeta: Record<string, Record<string, FrameMeta[]>>;
   /** Frame animati di una skin in una direzione, caricati solo la prima volta che servono. */
   mobFrames(skin: number, dir: number): Promise<MobFrame[] | null>;
@@ -16,8 +17,9 @@ export interface GameAssets {
 }
 
 export async function loadGameAssets(base = "/nos"): Promise<GameAssets> {
-  const [monsters, mobMeta, mapNames] = await Promise.all([
-    fetch(`${base}/monsters.json`).then((r) => r.json()), fetch(`${base}/mobs.json`).then((r) => r.json()), fetch(`${base}/maps.json`).then((r) => r.json())]);
+  const [monsters, mobMeta, mapNames, items] = await Promise.all([
+    fetch(`${base}/monsters.json`).then((r) => r.json()), fetch(`${base}/mobs.json`).then((r) => r.json()),
+    fetch(`${base}/maps.json`).then((r) => r.json()), fetch(`${base}/items.json`).then((r) => (r.ok ? r.json() : {}))]);
   const ground = await Assets.load(`${base}/ground.png`);
   const cache = new Map<string, MobFrame[] | null>();
   const pending = new Map<string, Promise<MobFrame[] | null>>();
@@ -37,7 +39,7 @@ export async function loadGameAssets(base = "/nos"): Promise<GameAssets> {
     return pending.get(k)!;
   };
   const mobFramesCached = (skin: number, dir: number) => { const d = pickDir(skin, dir); return d === null ? null : cache.get(`${skin}_${d}`); };
-  return { ground, monsters, mapNames, mobMeta, mobFrames, mobFramesCached };
+  return { ground, monsters, mapNames, items, mobMeta, mobFrames, mobFramesCached };
 }
 
 /** Griglia di camminabilità di una mappa: u16 larghezza, u16 altezza, poi w*h byte (0 = libero). */

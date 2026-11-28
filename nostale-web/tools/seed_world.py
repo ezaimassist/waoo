@@ -77,5 +77,25 @@ for m in CHAIN:
         mid += 1
         rows.append(f'({mid}, false, {m}, {x}, {y}, {random.choice(kinds)}, {random.randint(0, 7)})')
     sql.append('INSERT INTO "MapMonster" ("MapMonsterId","IsDisabled","MapId","MapX","MapY","VNum","Direction") VALUES\n' + ',\n'.join(rows) + ';')
+# NPC commercianti a NosVille (vnum e nomi ufficiali da monster.dat), con negozio e nessun dialogo:
+# NosCore allora apre direttamente il negozio quando il giocatore parla con loro (npc_req -> n_inv).
+SHOPS = [
+    (305, (85, 111), [1002, 1003, 1005, 1006, 1008, 2024, 2025, 2027, 2081]),   # Malcolm Mix: pozioni, cibo, munizioni
+    (301, (75, 111), [1, 2, 3, 8, 9, 12, 13, 14]),                            # Teoman Topp: armi e vestiti da avventuriero
+]
+sql += ['DELETE FROM "ShopItem" WHERE "ShopId" >= 1000;', 'DELETE FROM "Shop" WHERE "ShopId" >= 1000;', 'DELETE FROM "MapNpc" WHERE "MapNpcId" >= 200000;']
+g1 = grid(1); comp1 = main_component(1, g1); w1 = g1[0]
+npc_id, shop_id, item_id = 200000, 1000, 100000
+for vnum, (tx, ty), items in SHOPS:
+    cands = [(x, y) for y in range(ty - 6, ty + 7) for x in range(tx - 6, tx + 7) if (y * w1 + x) in comp1 and free(g1, x, y, 1)]
+    x, y = min(cands, key=lambda c: abs(c[0] - tx) + abs(c[1] - ty))
+    npc_id += 1; shop_id += 1
+    sql.append(f'INSERT INTO "MapNpc" ("MapNpcId","Dialog","Effect","EffectDelay","IsDisabled","IsMoving","IsSitting","MapId","MapX","MapY","VNum","Direction") '
+               f'VALUES ({npc_id},NULL,0,0,false,false,false,1,{x},{y},{vnum},2);')
+    sql.append(f'INSERT INTO "Shop" ("ShopId","MapNpcId","MenuType","ShopType") VALUES ({shop_id},{npc_id},0,0);')
+    for slot, iv in enumerate(items):
+        item_id += 1
+        sql.append(f'INSERT INTO "ShopItem" ("ShopItemId","Color","ItemVNum","Rare","ShopId","Slot","Type","Upgrade") VALUES ({item_id},0,{iv},0,{shop_id},{slot},0,0);')
+    print(f'-- NPC {vnum} in ({x},{y}), negozio {shop_id} con {len(items)} oggetti', file=sys.stderr)
 print('\n'.join(sql))
 for m in CHAIN: print(f'-- mappa {m}: portali {portal_cells[m]}', file=sys.stderr)
