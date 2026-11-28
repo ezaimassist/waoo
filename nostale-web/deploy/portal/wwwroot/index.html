@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Server privato</title>
+<style>
+  :root { --bg:#0e1621; --card:#16212e; --line:#2a3b4d; --text:#e6eef5; --muted:#9db0c2; --accent:#2f8f6a; --err:#ff9e8c; }
+  * { box-sizing: border-box } body { margin:0; min-height:100vh; display:grid; place-items:center; background:var(--bg); color:var(--text); font:15px system-ui, sans-serif; padding:16px }
+  main { width:min(380px,100%); background:var(--card); border:1px solid var(--line); border-radius:14px; padding:22px }
+  h1 { margin:0 0 4px; font-size:22px } p { color:var(--muted); margin:0 0 16px }
+  .tabs { display:flex; gap:6px; margin-bottom:14px } .tabs button { flex:1; background:transparent; color:var(--muted); border:1px solid var(--line) }
+  .tabs button.on { background:var(--accent); color:#fff; border-color:var(--accent) }
+  form { display:grid; gap:10px } input, button { font:inherit; padding:11px 12px; border-radius:9px; border:1px solid var(--line) }
+  input { background:#0f1924; color:var(--text) } button { background:var(--accent); color:#fff; border-color:var(--accent); cursor:pointer }
+  #msg { min-height:1.3em; color:var(--err) } #msg.ok { color:#9fe3b8 } small { color:var(--muted) }
+</style>
+</head>
+<body>
+<main>
+  <h1>Server privato</h1>
+  <p>Gioca nel browser (Chrome o Edge su computer).</p>
+  <div class="tabs"><button id="t-play" class="on">Accedi</button><button id="t-reg">Registrati</button></div>
+  <form id="f">
+    <input id="name" placeholder="Nome account" autocomplete="username" required minlength="4" maxlength="12">
+    <input id="pass" type="password" placeholder="Password" autocomplete="current-password" required minlength="6" maxlength="64">
+    <input id="email" type="email" placeholder="Email (facoltativa)" autocomplete="email" hidden>
+    <button id="go">Gioca</button>
+    <div id="msg" role="status"></div>
+    <small>Il nome account accetta 4-12 lettere o numeri.</small>
+  </form>
+</main>
+<script>
+  let mode = 'play'; const $ = (id) => document.getElementById(id);
+  const setMode = (m) => { mode = m; $('t-play').className = m === 'play' ? 'on' : ''; $('t-reg').className = m === 'reg' ? 'on' : '';
+    $('email').hidden = m !== 'reg'; $('go').textContent = m === 'play' ? 'Gioca' : 'Crea account'; $('msg').textContent = ''; };
+  $('t-play').onclick = () => setMode('play'); $('t-reg').onclick = () => setMode('reg');
+  $('f').onsubmit = async (e) => {
+    e.preventDefault(); const msg = $('msg'); msg.className = ''; msg.textContent = '…'; $('go').disabled = true;
+    try {
+      const body = JSON.stringify({ name: $('name').value.trim(), password: $('pass').value, email: $('email').value || null });
+      const r = await fetch(mode === 'play' ? '/api/play' : '/api/register', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || 'Errore ' + r.status);
+      if (mode === 'reg') { setMode('play'); msg.className = 'ok'; msg.textContent = 'Account creato: ora accedi.'; }
+      else location.href = j.url;
+    } catch (err) { msg.textContent = err.message; } finally { $('go').disabled = false; }
+  };
+</script>
+</body>
+</html>

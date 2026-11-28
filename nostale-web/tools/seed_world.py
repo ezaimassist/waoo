@@ -1,9 +1,30 @@
 """Contenuto del server privato (il DB di NosCore parte senza mostri, NPC e quasi senza portali).
 Crea: portali a catena tra le prime mappe (andata e ritorno) e mostri con livello crescente per mappa.
-Uso: python3 tools/seed_world.py <cartella mappe del parser> <monsters.tsv: vnum<TAB>livello<TAB>skin> > seed.sql"""
+Uso: python3 tools/seed_world.py <cartella del parser (contiene map/ e monster.dat)> > seed.sql
+(compatibile anche con: <cartella mappe> <monsters.tsv: vnum<TAB>livello<TAB>skin>)"""
 import sys, os, struct, random
 
-map_dir, tsv = sys.argv[1], sys.argv[2]
+def monsters_from_dat(path):
+    """vnum, livello, skin dai blocchi di monster.dat; solo mostri che camminano (ETC: bit 0 a zero)."""
+    out, cur = [], {}
+    for line in open(path, encoding='latin-1').read().split('\n'):
+        t = [x for x in line.split('\t') if x != '']
+        if not t: continue
+        if t[0] == 'VNUM':
+            if cur.get('walk', True) and 'vnum' in cur: out.append((cur['vnum'], cur.get('lvl', 0), cur.get('skin', -1)))
+            cur = {'vnum': int(t[1])}
+        elif t[0] == 'LEVEL' and len(t) > 1: cur['lvl'] = int(t[1])
+        elif t[0] == 'SETTING' and len(t) > 1: cur['skin'] = int(t[1])
+        elif t[0] == 'ETC' and len(t) > 1: cur['walk'] = (int(t[1]) & 1) == 0
+    if cur.get('walk', True) and 'vnum' in cur: out.append((cur['vnum'], cur.get('lvl', 0), cur.get('skin', -1)))
+    return out
+
+if len(sys.argv) == 2:
+    map_dir, tsv = os.path.join(sys.argv[1], 'map'), None
+    MOBS = monsters_from_dat(os.path.join(sys.argv[1], 'monster.dat'))
+else:
+    map_dir, tsv = sys.argv[1], sys.argv[2]
+    MOBS = None
 random.seed(7)
 
 def grid(mid):
@@ -60,7 +81,7 @@ for a, b in zip(CHAIN, CHAIN[1:]):
         sql.append(f'INSERT INTO "Portal" ("PortalId","DestinationMapId","DestinationX","DestinationY","IsDisabled","SourceMapId","SourceX","SourceY","Type") '
                    f'VALUES ({pid},{dm},{dx},{dy},false,{sm},{sx},{sy},-1);')
 
-mobs = [tuple(int(v) for v in l.split('\t')) for l in open(tsv).read().split('\n') if l.strip()]
+mobs = MOBS if MOBS is not None else [tuple(int(v) for v in l.split('\t')) for l in open(tsv).read().split('\n') if l.strip()]
 mid = 100000
 for m in CHAIN:
     g = grid(m); lo, hi = LEVELS[m]

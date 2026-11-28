@@ -5,3 +5,5 @@ dist
 client/public/nos
 __pycache__
 *.pyc
+bin/
+obj/

@@ -1,0 +1,19 @@
+# Proxy HTTPS (certificati Let's Encrypt automatici). Generato da setup-vps.ps1.
+{
+	email __EMAIL__
+}
+
+# Portale: registrazione e accesso.
+__DOMAIN__ {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:5099
+}
+
+# Gioco (ClientLab --serve). Il game host accetta solo richieste per 127.0.0.1:8077:
+# il proxy riscrive Host e Origin. Gli header COOP/COEP necessari al gioco li invia già ClientLab.
+__PLAY_DOMAIN__ {
+	reverse_proxy 127.0.0.1:8077 {
+		header_up Host 127.0.0.1:8077
+		header_up Origin http://127.0.0.1:8077
+	}
+}
