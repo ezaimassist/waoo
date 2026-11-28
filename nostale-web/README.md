@@ -14,6 +14,7 @@ browser ──ws──▶ gateway ──tcp──▶ NosCore login (4000) / worl
 ## Protocollo implementato (`client/src/protocol`)
 - **login** (`login.ts`): cifrario del login server; `NoS0575` con password SHA-512; risposta `NsTeST` (sessione + canali) o `failc`.
 - **world** (`world.ts`): pacchetto di sessione, cifratura con chiave di sessione, decodifica dei blocchi server; ingresso = sessione → nome → password, keepalive incrementale; lista `clist`.
+- **personaggi** (`session.ts`): `Char_NEW` (solo Avventuriero), `Char_DEL`, lista aggiornata; errori `infoi` del server tradotti.
 - Il gateway instrada per porta (`/` = login, `/tcp/<porta>` = world) e rifiuta le porte non in `ALLOWED_PORTS`.
 
 ## Test
@@ -21,5 +22,5 @@ browser ──ws──▶ gateway ──tcp──▶ NosCore login (4000) / worl
 - `NOSCORE_E2E=1 npm -w client test`: end-to-end contro un NosCore reale.
 
 ## Non ancora fatto
-Creazione/selezione personaggio, ingresso in mappa, movimento, chat; asset e mappe; HTTPS/WSS per la produzione
+Altre classi (`Char_NEW_JOB`), selezione personaggio (`select`) e `game_start`, ingresso in mappa, movimento, chat; asset e mappe; HTTPS/WSS per la produzione
 (la password del world viaggia in chiaro nel protocollo originale: in produzione serve TLS tra browser e gateway).

@@ -52,7 +52,7 @@ export async function login(gw: GatewayConfig, username: string, password: strin
 
 export class WorldConnection {
   private ka: number;
-  private handlers = new Map<string, (args: string[], raw: string) => void>();
+  private handlers = new Map<string, Set<(args: string[], raw: string) => void>>();
   onClose: () => void = () => {};
 
   constructor(private sock: Socket, private session: number, private region: Region, firstKeepAlive: number) {
@@ -65,8 +65,14 @@ export class WorldConnection {
     this.sock.send(encryptWorldPacket(`${this.ka} ${text}`, this.session, this.region));
   }
 
-  on(header: string, h: (args: string[], raw: string) => void) { this.handlers.set(header, h); }
-  dispatch(raw: string) { const [h, ...a] = raw.split(" "); this.handlers.get(h)?.(a, raw); }
+  /** Registra un handler per un header; restituisce la funzione che lo rimuove. */
+  on(header: string, h: (args: string[], raw: string) => void): () => void {
+    let set = this.handlers.get(header);
+    if (!set) this.handlers.set(header, (set = new Set()));
+    set.add(h);
+    return () => { set!.delete(h); };
+  }
+  dispatch(raw: string) { const [h, ...a] = raw.split(" "); this.handlers.get(h)?.forEach((fn) => fn(a, raw)); }
   close() { this.sock.close(); }
 }
 
@@ -102,4 +108,66 @@ export async function enterWorld(gw: GatewayConfig, ns: NsTeST, channel: Channel
   sock.onBytes = (b) => { for (const p of dec.feed(b)) conn.dispatch(p); };
   sock.onClose = () => conn.onClose();
   return { connection: conn, characters };
+}
+
+export interface NewCharacter { name: string; slot: number; gender: number; hairStyle: number; hairColor: number }
+
+/** Messaggi `infoi` del server (Game18NConstString) rilevanti per la schermata personaggi. */
+const INFO: Record<number, string> = { 213: "Creazione del personaggio fallita", 358: "Nome non valido", 875: "Nome già in uso" };
+// Stessi caratteri accettati dal server (NameRules): ASCII stampabile senza spazi, latino esteso, CJK, thai.
+const NAME_RE = /^[!-~\u00a1-\u00ac\u00ae-\u00ff\u4e00-\u9fa5\u0e01-\u0e3a\u0e3f-\u0e5b.]*$/;
+
+export function validateCharacterName(name: string): string | null {
+  if (name.length < 3 || name.length > 15) return "Il nome deve avere da 3 a 15 caratteri";
+  if (!NAME_RE.test(name)) return "Il nome contiene caratteri non consentiti";
+  return null;
+}
+
+/** Raccoglie una lista personaggi completa (clist_start ... clist_end) e la restituisce. */
+function collectList(conn: WorldConnection): { stop: () => void; done: Promise<CharacterEntry[]> } {
+  const chars: CharacterEntry[] = [];
+  let off: Array<() => void> = [];
+  const done = new Promise<CharacterEntry[]>((resolve) => {
+    off.push(conn.on("clist_start", () => { chars.length = 0; }));
+    off.push(conn.on("clist", (_a, raw) => { const c = parseClist(raw); if (c) chars.push(c); }));
+    off.push(conn.on("clist_end", () => resolve([...chars])));
+  });
+  return { stop: () => { off.forEach((f) => f()); off = []; }, done };
+}
+
+function withTimeout<T>(p: Promise<T>, ms: number, what: string): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const t = setTimeout(() => reject(new Error(`timeout in attesa di ${what}`)), ms);
+    p.then((v) => { clearTimeout(t); resolve(v); }, (e) => { clearTimeout(t); reject(e); });
+  });
+}
+
+/**
+ * Char_NEW (classe Avventuriero; le altre classi usano Char_NEW_JOB, non ancora supportato).
+ * Il server risponde `success` + lista aggiornata, oppure `infoi <codice>` in caso di errore.
+ */
+export async function createCharacter(conn: WorldConnection, c: NewCharacter, timeoutMs = 8000): Promise<CharacterEntry[]> {
+  const bad = validateCharacterName(c.name);
+  if (bad) throw new Error(bad);
+  if (c.slot < 0 || c.slot > 3) throw new Error("Slot non valido (0-3)");
+  const list = collectList(conn);
+  let offInfo = () => {};
+  const failed = new Promise<never>((_, reject) => {
+    offInfo = conn.on("infoi", ([id]) => reject(new Error(INFO[Number(id)] ?? `Creazione rifiutata (${id})`)));
+  });
+  try {
+    conn.send(`Char_NEW ${c.name} ${c.slot} ${c.gender} ${c.hairStyle} ${c.hairColor}`);
+    return await withTimeout(Promise.race([list.done, failed]), timeoutMs, "la creazione del personaggio");
+  } finally { offInfo(); list.stop(); }
+}
+
+/** Char_DEL: il server vuole la password in chiaro (o il nome account) e rimanda la lista. */
+export async function deleteCharacter(conn: WorldConnection, slot: number, password: string, timeoutMs = 8000): Promise<CharacterEntry[]> {
+  const list = collectList(conn);
+  let offInfo = () => {};
+  const failed = new Promise<never>((_, reject) => { offInfo = conn.on("infoi", () => reject(new Error("Password errata"))); });
+  try {
+    conn.send(`Char_DEL ${slot} ${password}`);
+    return await withTimeout(Promise.race([list.done, failed]), timeoutMs, "l'eliminazione del personaggio");
+  } finally { offInfo(); list.stop(); }
 }
