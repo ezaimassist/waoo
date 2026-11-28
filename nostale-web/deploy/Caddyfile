@@ -4,6 +4,12 @@
 # Richiede: record DNS A di pokegrounds.it, www.pokegrounds.it e gioca.pokegrounds.it verso l'IP della VPS,
 # porte 80 e 443 aperte (firewall di Windows e pannello del provider).
 
+{
+	# __EMAIL_LINE__ (setup-vps.ps1 inserisce qui "email ..." se passi -Email)
+	# Modulo replace-response: inserisce lo script mobile nella pagina del gioco.
+	order replace after encode
+}
+
 # Portale: registrazione e accesso (NosPortal su 127.0.0.1:5099).
 pokegrounds.it {
 	encode zstd gzip
@@ -29,8 +35,20 @@ gioca.pokegrounds.it {
 	@noauth expression `{path} == "/" && {query.auth} == ""`
 	redir @noauth https://pokegrounds.it 302
 
+	# Aggiunte per mobile (schermo intero, orizzontale, tocco, tastiera) servite da C:\nos\web\_pg.
+	handle_path /_pg/* {
+		root * C:/nos/web/_pg
+		file_server
+	}
+	@page path /
+	replace @page {
+		"</head>" "<script src=\"/_pg/mobile.js\"></script></head>"
+	}
+
 	reverse_proxy 127.0.0.1:8077 {
 		header_up Host 127.0.0.1:8077
 		header_up Origin http://127.0.0.1:8077
+		# Risposta non compressa, così il modulo replace può modificare la pagina.
+		header_up -Accept-Encoding
 	}
 }

@@ -133,10 +133,23 @@ verso NosVille Meadows è nell'angolo nord-est della mappa.
 | Certificati HTTPS non rilasciati | DNS non propagati o porta 80 chiusa dal provider | Ricontrolla il paragrafo 2, poi riavvia Caddy |
 | Errore "Error loading libcef.dll" nel client | Browser interno del gioco (news/item-shop) | Non blocca il gioco |
 | Pagina del gioco con "Sign in with Gameforge" e blocco per "troppe richieste" | Quel pulsante di ClientLab accede ai server **veri** di Gameforge (endpoint `/auth/*`); il limite arriva da Gameforge | Il Caddyfile blocca `/auth/*` e rimanda al portale chi apre il gioco senza `?auth=`. Non usare mai quel pulsante; entra sempre da `https://pokegrounds.it` |
-| La pagina del gioco resta su "starting…" su un telefono | Il client completo (ClientLab) funziona solo su Chrome/Edge da computer | Usa un PC; il supporto mobile è da fare |
+| La pagina del gioco resta su "starting…" su iPhone/iPad | Safari non supporta l'isolamento `credentialless` richiesto da ClientLab | Su iOS non funziona ancora; su Android usa Chrome |
 | Ricaricando la pagina del gioco compare il login del client | Il codice `?auth=` è monouso: ricaricando viene riusato e rifiutato | Rientra dal portale per avere un codice nuovo |
 
 Log: `C:\nos\logs\<servizio>.log` e `.err.log` (master, login, world, webapi, portal, clientlab, caddy).
+
+## 4b. Mobile e accesso automatico (come funziona)
+
+- Il portale apre il gioco con `?desktop=1&auth=<codice>`: `desktop=1` è l'impaginazione a tutta finestra di ClientLab,
+  **senza** il pulsante "Sign in with Gameforge" e **senza** lo script `gameforge.com/tra/game1.js`. Sui telefoni aggiunge
+  `PORT_SCREEN=1280x720` (risoluzione più leggera).
+- Caddy (modulo `replace-response`, scaricato da caddyserver.com) inserisce `/_pg/mobile.js` (da `C:\nos\web\_pg`) nella
+  pagina del gioco: toglie `auth` dall'indirizzo dopo l'avvio; su telefono chiede un tocco per **schermo intero +
+  orizzontale**, mostra "gira il telefono" in verticale, converte i tocchi in clic (pressione lunga = tasto destro,
+  trascinare = muovere) e aggiunge il pulsante ⌨ per la chat.
+- Verificato in Chromium con emulazione Pixel 7 (pagina vera di ClientLab, script inserito come fa Caddy): codice tolto,
+  nessuna richiesta a Gameforge, schermo intero, avviso di rotazione, 1 tocco = 1 clic, pressione lunga = 1 clic destro.
+  **Non verificati**: il Caddyfile con `replace` (Caddy non eseguibile nella sandbox), la tastiera ⌨, telefoni veri.
 
 ## 5. Regole per l'agente
 

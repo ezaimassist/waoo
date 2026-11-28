@@ -18,7 +18,7 @@
 <body>
 <main>
   <h1>Server privato</h1>
-  <p>Gioca nel browser (Chrome o Edge su computer).</p>
+  <p>Gioca nel browser: Chrome o Edge su computer, Chrome su Android.</p>
   <div class="tabs"><button id="t-play" class="on">Accedi</button><button id="t-reg">Registrati</button></div>
   <form id="f">
     <input id="name" placeholder="Nome account" autocomplete="username" required minlength="4" maxlength="12">
@@ -42,7 +42,11 @@
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j.error || 'Errore ' + r.status);
       if (mode === 'reg') { setMode('play'); msg.className = 'ok'; msg.textContent = 'Account creato: ora accedi.'; }
-      else location.href = j.url;
+      else {
+        // Su telefono: risoluzione più leggera (una delle modalità del client) per le prestazioni.
+        const mobile = matchMedia('(pointer: coarse)').matches || /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
+        location.href = j.url + (mobile ? '&PORT_SCREEN=1280x720' : '');
+      }
     } catch (err) { msg.textContent = err.message; } finally { $('go').disabled = false; }
   };
 </script>

@@ -104,18 +104,21 @@ if (-not (Test-Path $clSettings)) {
         packet_logger = 'false'; packet_plugin = '' } | ConvertTo-Json | Set-Content $clSettings -Encoding UTF8
 }
 
-Step 'Caddy (HTTPS)'
-New-Item -ItemType Directory -Force "$Root\caddy" | Out-Null
-if (-not (Test-Path "$Root\caddy\caddy.exe")) { Download 'https://caddyserver.com/api/download?os=windows&arch=amd64' "$Root\caddy\caddy.exe" }
-$caddyGlobal = if ($Email) { "{`n`temail $Email`n}`n" } else { '' }
-if ($Domain -eq 'pokegrounds.it' -and $PlayDomain -eq 'gioca.pokegrounds.it') {
-    # Configurazione pronta del repository (deploy\Caddyfile), con l'email facoltativa in testa.
-    $caddyGlobal + (Get-Content "$PSScriptRoot\Caddyfile" -Raw) | Set-Content "$Root\caddy\Caddyfile" -Encoding ASCII
-} else {
-    (Get-Content "$PSScriptRoot\Caddyfile.template" -Raw).Replace('__GLOBAL__', $caddyGlobal).Replace('__DOMAIN__', $Domain).Replace('__PLAY_DOMAIN__', $PlayDomain) |
-        Set-Content "$Root\caddy\Caddyfile" -Encoding ASCII
+Step 'Caddy (HTTPS) con il modulo replace-response'
+New-Item -ItemType Directory -Force "$Root\caddy", "$Root\web" | Out-Null
+$caddyUrl = 'https://caddyserver.com/api/download?os=windows&arch=amd64&p=github.com%2Fcaddyserver%2Freplace-response'
+$hasReplace = (Test-Path "$Root\caddy\caddy.exe") -and ((& "$Root\caddy\caddy.exe" list-modules) -match 'http.handlers.replace')
+if (-not $hasReplace) {
+    Get-Process caddy -ErrorAction SilentlyContinue | Stop-Process -Force
+    Download $caddyUrl "$Root\caddy\caddy.exe"
 }
+Copy-Item "$PSScriptRoot\web\*" "$Root\web" -Recurse -Force          # script per mobile (/_pg/mobile.js)
+$emailLine = if ($Email) { "email $Email" } else { '# nessuna email per Let''s Encrypt' }
+if ($Domain -eq 'pokegrounds.it' -and $PlayDomain -eq 'gioca.pokegrounds.it') { $caddy = Get-Content "$PSScriptRoot\Caddyfile" -Raw }
+else { $caddy = (Get-Content "$PSScriptRoot\Caddyfile.template" -Raw).Replace('__DOMAIN__', $Domain).Replace('__PLAY_DOMAIN__', $PlayDomain) }
+$caddy -replace '# __EMAIL_LINE__.*', $emailLine | Set-Content "$Root\caddy\Caddyfile" -Encoding ASCII
 & "$Root\caddy\caddy.exe" validate --config "$Root\caddy\Caddyfile" --adapter caddyfile
+if ($LASTEXITCODE -ne 0) { throw 'Caddyfile non valido: vedi il messaggio sopra' }
 
 Step 'Firewall: solo 80 e 443 dall''esterno'
 foreach ($p in 80, 443) {

@@ -1,5 +1,8 @@
 # Proxy HTTPS (certificati Let's Encrypt automatici). Generato da setup-vps.ps1.
-__GLOBAL__
+{
+	# __EMAIL_LINE__
+	order replace after encode
+}
 
 # Portale: registrazione e accesso.
 __DOMAIN__ {
@@ -26,8 +29,18 @@ __PLAY_DOMAIN__ {
 	@noauth expression `{path} == "/" && {query.auth} == ""`
 	redir @noauth https://__DOMAIN__ 302
 
+	handle_path /_pg/* {
+		root * C:/nos/web/_pg
+		file_server
+	}
+	@page path /
+	replace @page {
+		"</head>" "<script src=\"/_pg/mobile.js\"></script></head>"
+	}
+
 	reverse_proxy 127.0.0.1:8077 {
 		header_up Host 127.0.0.1:8077
 		header_up Origin http://127.0.0.1:8077
+		header_up -Accept-Encoding
 	}
 }

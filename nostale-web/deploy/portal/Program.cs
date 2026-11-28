@@ -82,7 +82,8 @@ app.MapPost("/api/play", async (HttpContext ctx, Credentials c) =>
     catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { return Results.Json(new { error = "Server di gioco non raggiungibile, riprova tra poco." }, statusCode: 503); }
     if (!code.IsSuccessStatusCode) return Results.Json(new { error = "Il server di gioco non ha rilasciato l'accesso." }, statusCode: 502);
     var auth = await code.Content.ReadFromJsonAsync<CodeReply>();
-    return Results.Ok(new { url = gameUrl + (gameUrl.Contains('?') ? "&" : "?") + "auth=" + Uri.EscapeDataString(auth!.Code) });
+    // desktop=1: impaginazione a tutta finestra di ClientLab, senza pulsante né script di accesso Gameforge.
+    return Results.Ok(new { url = gameUrl + (gameUrl.Contains('?') ? "&" : "?") + "desktop=1&auth=" + Uri.EscapeDataString(auth!.Code) });
 });
 
 app.Run();
