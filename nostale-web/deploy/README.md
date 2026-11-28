@@ -4,8 +4,8 @@ Risultato: il **client originale** di NosTale gira nel browser (ClientLab: WebAs
 **NosCore**, con un portale per registrarsi e accedere.
 
 ```
-giocatore ──https──▶ tuodominio.it        (portale: registrazione, accesso)
-          ──https──▶ gioca.tuodominio.it  (ClientLab: client originale nel browser)
+giocatore ──https──▶ pokegrounds.it        (portale: registrazione, accesso)
+          ──https──▶ gioca.pokegrounds.it  (ClientLab: client originale nel browser)
                          │ (sulla VPS)
                          ▼
         NosCore: Master 5000 · Login 4000 · World 1337 · WebApi 7001 · PostgreSQL 5432 (solo locali)
@@ -13,7 +13,7 @@ giocatore ──https──▶ tuodominio.it        (portale: registrazione, acc
 
 ## Prima di iniziare
 - VPS **Windows Server 2022**; con 6 GB di RAM va bene, la prima ricompilazione è solo più lenta.
-- Due record DNS **A** verso l'IP della VPS: `tuodominio.it` e `gioca.tuodominio.it` (servono per HTTPS).
+- Su Register.it due record DNS **A** verso l'IP della VPS: `pokegrounds.it` e `gioca.pokegrounds.it` (servono per HTTPS).
 - Desktop remoto funzionante e password amministratore robusta.
 
 ## Installazione
@@ -21,7 +21,8 @@ In PowerShell **come Amministratore**, dalla cartella `deploy` di questo reposit
 
 ```powershell
 Set-ExecutionPolicy -Scope Process Bypass
-.\setup-vps.ps1 -Domain tuodominio.it -PlayDomain gioca.tuodominio.it -Email tu@esempio.it
+.\setup-vps.ps1                         # domini già impostati: pokegrounds.it e gioca.pokegrounds.it
+.\setup-vps.ps1 -Email tu@esempio.it    # facoltativo: email per gli avvisi di Let's Encrypt
 ```
 
 Lo script installa .NET, PostgreSQL, Python, Caddy e ClientLab; compila NosCore; scarica i dati di gioco dal server
@@ -30,11 +31,11 @@ apre solo le porte 80/443; crea l'avvio automatico (attività pianificata `NosSe
 
 Poi, **una volta sola**, dal Desktop remoto:
 1. `C:\nos\clientlab\ClientLab.exe --data-dir C:\nos\clientlab-data`
-2. Impostazioni: modalità **NosCore**, auth URL `http://127.0.0.1:7001`, host `127.0.0.1`.
+2. Le impostazioni sono già scritte dallo script (modalità **NosCore**, auth URL `http://127.0.0.1:7001`, host `127.0.0.1`): controlla solo la modalità.
 3. **Prepare**: scarica il client ufficiale e lo ricompila (30-60 minuti con 6 GB di RAM). Chiudi quando è pronto.
 4. Riavvia la VPS oppure `Start-ScheduledTask NosServer`.
 
-Apri `https://tuodominio.it`, registrati, accedi: il gioco si apre su `https://gioca.tuodominio.it`.
+Apri `https://pokegrounds.it`, registrati, accedi: il gioco si apre su `https://gioca.pokegrounds.it`.
 Browser supportati: **Chrome / Edge su computer** (Safari e mobile non ancora).
 
 ## Cosa è verificato e cosa no

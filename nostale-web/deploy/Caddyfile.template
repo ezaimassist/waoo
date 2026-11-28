@@ -1,7 +1,5 @@
 # Proxy HTTPS (certificati Let's Encrypt automatici). Generato da setup-vps.ps1.
-{
-	email __EMAIL__
-}
+__GLOBAL__
 
 # Portale: registrazione e accesso.
 __DOMAIN__ {

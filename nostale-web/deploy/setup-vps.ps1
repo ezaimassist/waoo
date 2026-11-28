@@ -4,13 +4,14 @@
 .DESCRIPTION
   Va eseguito in PowerShell come Amministratore, dalla cartella deploy del repository:
     Set-ExecutionPolicy -Scope Process Bypass
-    .\setup-vps.ps1 -Domain tuodominio.it -PlayDomain gioca.tuodominio.it -Email tu@esempio.it
+    .\setup-vps.ps1                                   # pokegrounds.it + gioca.pokegrounds.it
+    .\setup-vps.ps1 -Email tu@esempio.it             # facoltativo: avvisi di Let's Encrypt sui certificati
   NON ancora provato su Windows (scritto e verificato per parti su Linux): al primo avvio può servire qualche correzione.
 #>
 param(
-    [Parameter(Mandatory)] [string] $Domain,
-    [Parameter(Mandatory)] [string] $PlayDomain,
-    [Parameter(Mandatory)] [string] $Email,
+    [string] $Domain = 'pokegrounds.it',
+    [string] $PlayDomain = 'gioca.pokegrounds.it',
+    [string] $Email = '',
     [string] $Root = 'C:\nos',
     [string] $PostgresInstaller = 'https://get.enterprisedb.com/postgresql/postgresql-16.6-1-windows-x64.exe',
     [string] $PythonInstaller = 'https://www.python.org/ftp/python/3.12.8/python-3.12.8-amd64.exe'
@@ -46,7 +47,7 @@ $DbPassword = (Get-Content $PwFile -Raw).Trim()
 
 Step 'Git (MinGit)'
 if (-not (Test-Path "$Root\git\cmd\git.exe")) {
-    Download (GitHubAsset 'git-for-windows/git' '^MinGit-.*-64-bit\.zip$') "$Root\downloads\mingit.zip"
+    Download (GitHubAsset 'git-for-windows/git' '^MinGit-[0-9.]+-64-bit\.zip$') "$Root\downloads\mingit.zip"
     Expand-Archive "$Root\downloads\mingit.zip" "$Root\git" -Force
 }
 $Git = "$Root\git\cmd\git.exe"
@@ -93,13 +94,21 @@ Step 'Portale (registrazione e accesso)'
 Step 'ClientLab (client originale nel browser)'
 New-Item -ItemType Directory -Force "$Root\clientlab", "$Root\clientlab-data" | Out-Null
 if (-not (Test-Path "$Root\clientlab\ClientLab.exe")) {
-    Download (GitHubAsset 'NosCoreIO/NosCore.ClientLab' '(?i)win.*\.exe$|^ClientLab\.exe$') "$Root\clientlab\ClientLab.exe"
+    Download (GitHubAsset 'NosCoreIO/NosCore.ClientLab' '^ClientLab-[0-9.]+-win-x64\.exe$') "$Root\clientlab\ClientLab.exe"
+}
+# Impostazioni del launcher già pronte: modalità NosCore, accesso dalla WebApi locale, connessioni verso questa VPS.
+$clSettings = "$Root\clientlab-data\settings.json"
+if (-not (Test-Path $clSettings)) {
+    [ordered]@{ import_dir = ''; identity_file = ''; installation_id = ''; python = ''; ghidra = ''; java = ''; emcc = '';
+        provider = 'noscore'; private_auth_url = 'http://127.0.0.1:7001'; private_server_host = '127.0.0.1'; private_port_remap = '';
+        packet_logger = 'false'; packet_plugin = '' } | ConvertTo-Json | Set-Content $clSettings -Encoding UTF8
 }
 
 Step 'Caddy (HTTPS)'
 New-Item -ItemType Directory -Force "$Root\caddy" | Out-Null
 if (-not (Test-Path "$Root\caddy\caddy.exe")) { Download 'https://caddyserver.com/api/download?os=windows&arch=amd64' "$Root\caddy\caddy.exe" }
-(Get-Content "$PSScriptRoot\Caddyfile.template" -Raw).Replace('__EMAIL__', $Email).Replace('__DOMAIN__', $Domain).Replace('__PLAY_DOMAIN__', $PlayDomain) |
+$caddyGlobal = if ($Email) { "{`n`temail $Email`n}" } else { '' }
+(Get-Content "$PSScriptRoot\Caddyfile.template" -Raw).Replace('__GLOBAL__', $caddyGlobal).Replace('__DOMAIN__', $Domain).Replace('__PLAY_DOMAIN__', $PlayDomain) |
     Set-Content "$Root\caddy\Caddyfile" -Encoding ASCII
 
 Step 'Firewall: solo 80 e 443 dall''esterno'
@@ -119,7 +128,7 @@ Write-Host @"
 
 FATTO. Ultimo passo manuale (una volta sola, ~30-60 minuti con 6 GB di RAM):
   1. Apri:   $Root\clientlab\ClientLab.exe --data-dir $Root\clientlab-data
-  2. Impostazioni: modalità NosCore, auth URL http://127.0.0.1:7001, host 127.0.0.1
+  2. Le impostazioni NosCore sono già scritte (auth URL http://127.0.0.1:7001, host 127.0.0.1): controlla solo che sia in modalità NosCore
   3. Premi Prepare: scarica il client ufficiale e lo ricompila. Chiudi il launcher quando dice che è pronto.
   4. Riavvia la VPS (oppure: Start-ScheduledTask NosServer)
 Poi apri https://$Domain : registrati, accedi e gioca su https://$PlayDomain

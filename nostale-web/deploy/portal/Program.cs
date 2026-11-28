@@ -12,8 +12,15 @@ var cfg = builder.Configuration;
 string Conf(string key, string fallback) => cfg[key] ?? Environment.GetEnvironmentVariable(key) ?? fallback;
 var db = Conf("PORTAL_DB", "Host=localhost;Port=5432;Database=noscore;Username=postgres;Password=password");
 var webApi = Conf("PORTAL_WEBAPI", "http://127.0.0.1:7001").TrimEnd('/');
-var gameUrl = Conf("PORTAL_GAME_URL", "http://127.0.0.1:8077/");
+var gameUrl = Conf("PORTAL_GAME_URL", "https://gioca.pokegrounds.it/");
+// Dietro Caddy: l'IP vero del giocatore arriva in X-Forwarded-For (fidato solo se la richiesta viene dal proxy locale).
+builder.Services.Configure<Microsoft.AspNetCore.Builder.ForwardedHeadersOptions>(o =>
+{
+    o.ForwardedHeaders = Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedFor | Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedProto;
+    o.KnownProxies.Add(System.Net.IPAddress.Loopback);
+});
 var app = builder.Build();
+app.UseForwardedHeaders();
 var http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
 var attempts = new ConcurrentDictionary<string, (int Count, DateTime Since)>();
 
@@ -37,7 +44,8 @@ app.MapPost("/api/register", async (HttpContext ctx, Credentials c) =>
     if (!nameRule.IsMatch(c.Name ?? "")) return Results.BadRequest(new { error = "Nome account: 4-12 lettere o numeri." });
     if ((c.Password ?? "").Length is < 6 or > 64) return Results.BadRequest(new { error = "Password: da 6 a 64 caratteri." });
     await using var conn = new NpgsqlConnection(db);
-    await conn.OpenAsync();
+    try { await conn.OpenAsync(); }
+    catch (NpgsqlException) { return Results.Json(new { error = "Database non raggiungibile, riprova tra poco." }, statusCode: 503); }
     await using var tx = await conn.BeginTransactionAsync();
     // Lock per assegnare l'id in modo sicuro (NosCore non usa una sequenza per Account).
     await new NpgsqlCommand("LOCK TABLE \"Account\" IN EXCLUSIVE MODE", conn, tx).ExecuteNonQueryAsync();
@@ -60,12 +68,17 @@ app.MapPost("/api/play", async (HttpContext ctx, Credentials c) =>
 {
     if (Limited(ctx)) return Results.Json(new { error = "Troppi tentativi, riprova tra un minuto." }, statusCode: 429);
     // Stesso flusso del launcher: sessione (account + password) -> token -> codice monouso.
-    var s = await http.PostAsJsonAsync($"{webApi}/api/v1/auth/thin/sessions", new { identity = c.Name, password = c.Password, gfLang = "en", locale = "en-GB" });
+    HttpResponseMessage s;
+    try { s = await http.PostAsJsonAsync($"{webApi}/api/v1/auth/thin/sessions", new { identity = c.Name, password = c.Password, gfLang = "en", locale = "en-GB" }); }
+    catch (HttpRequestException) { return Results.Json(new { error = "Server di gioco non raggiungibile, riprova tra poco." }, statusCode: 503); }
+    catch (TaskCanceledException) { return Results.Json(new { error = "Server di gioco non raggiungibile, riprova tra poco." }, statusCode: 503); }
     if (!s.IsSuccessStatusCode) return Results.BadRequest(new { error = "Account o password errati." });
     var session = await s.Content.ReadFromJsonAsync<SessionReply>();
     var req = new HttpRequestMessage(HttpMethod.Post, $"{webApi}/api/v1/auth/thin/codes") { Content = JsonContent.Create(new { platformGameAccountId = session!.PlatformGameAccountId }) };
     req.Headers.Authorization = new("Bearer", session.Token);
-    var code = await http.SendAsync(req);
+    HttpResponseMessage code;
+    try { code = await http.SendAsync(req); }
+    catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { return Results.Json(new { error = "Server di gioco non raggiungibile, riprova tra poco." }, statusCode: 503); }
     if (!code.IsSuccessStatusCode) return Results.Json(new { error = "Il server di gioco non ha rilasciato l'accesso." }, statusCode: 502);
     var auth = await code.Content.ReadFromJsonAsync<CodeReply>();
     return Results.Ok(new { url = gameUrl + (gameUrl.Contains('?') ? "&" : "?") + "auth=" + Uri.EscapeDataString(auth!.Code) });
