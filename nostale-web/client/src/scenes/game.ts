@@ -2,14 +2,15 @@ import { Container, Graphics, Matrix, Sprite, Text, TilingSprite, type Applicati
 import type { GameAssets } from "../game/assets";
 import type { Grid } from "../game/path";
 import type { InEntity, VisualType } from "../game/protocol";
-import { buildCharacter, type NosAssets } from "./assets";
+import { buildCharacter, frame, type NosAssets } from "./assets";
+import type { MobFrame } from "../game/assets";
 
 export const TW = 48, TH = 24, F = 24; // cella iso 48x24; F = lato della cella nello spazio piatto del terreno
 
 export const toScreen = (x: number, y: number) => ({ x: (x - y) * (TW / 2), y: (x + y) * (TH / 2) });
 export const toCell = (sx: number, sy: number) => ({ x: (sx / (TW / 2) + sy / (TH / 2)) / 2, y: (sy / (TH / 2) - sx / (TW / 2)) / 2 });
 
-interface Ent { e: InEntity; node: Container; body: Container; hpBar?: Graphics; fromX: number; fromY: number; toX: number; toY: number; t: number; ms: number; x: number; y: number }
+interface Ent { e: InEntity; node: Container; body: Container; hpBar?: Graphics; anim?: { frames: MobFrame[]; sprite: Sprite; i: number; t: number }; fromX: number; fromY: number; toX: number; toY: number; t: number; ms: number; x: number; y: number }
 
 export class GameScene {
   root = new Container();
@@ -78,11 +79,17 @@ export class GameScene {
       const ch = buildCharacter(this.a, e.look ?? { gender: 0, hairStyle: 0, hairColor: 1 });
       en.body.addChild(ch);
     } else {
-      const skin = this.g.monsters[e.vnum]?.skin ?? 24;
-      const dir = String(((e.dir % 8) + 8) % 8);
-      const tex = this.g.mobTex.get(`${skin}_${dir}`) ?? this.g.mobTex.get(`${skin}_1`) ?? [...this.g.mobTex.values()][0];
-      const meta = this.g.mobMeta[String(skin)]?.[dir] ?? this.g.mobMeta[String(skin)]?.["1"];
-      if (tex && meta) { const s = new Sprite(tex); s.position.set(-meta.ax, -meta.ay); en.body.addChild(s); }
+      // mostri e NPC: skin da monster.dat, 8 direzioni, frame animati caricati su richiesta
+      const skin = this.g.monsters[e.vnum]?.skin ?? -1;
+      const dir = ((e.dir % 8) + 8) % 8;
+      const apply = (frames: MobFrame[] | null | undefined) => {
+        if (!frames || !frames.length || en.node.destroyed) return;
+        const s = new Sprite(frames[0].tex); s.position.set(-frames[0].ax, -frames[0].ay);
+        en.body.removeChildren(); en.body.addChild(s);
+        en.anim = { frames, sprite: s, i: 0, t: Math.random() * 500 };
+      };
+      const cached = this.g.mobFramesCached(skin, dir);
+      if (cached !== undefined) apply(cached); else void this.g.mobFrames(skin, dir).then(apply);
     }
   }
 
@@ -130,6 +137,12 @@ export class GameScene {
         const p = toScreen(en.x + 0.5, en.y + 0.5); en.node.position.set(p.x, p.y); en.node.zIndex = p.y;
       }
     }
+    for (const en of this.ents.values()) {
+      const an = en.anim; if (!an || an.frames.length < 2) continue;
+      an.t += tk.deltaMS; if (an.t < 140) continue; an.t = 0;
+      an.i = (an.i + 1) % an.frames.length; const f = an.frames[an.i];
+      an.sprite.texture = f.tex; an.sprite.position.set(-f.ax, -f.ay);
+    }
     for (const f of this.floaters) { f.life += tk.deltaMS; f.t.y -= tk.deltaMS * 0.04; f.t.alpha = Math.max(0, 1 - f.life / 1100); }
     this.floaters = this.floaters.filter((f) => { if (f.life > 1100) { f.t.destroy(); return false; } return true; });
     if (this.me) { // camera sul personaggio
@@ -139,6 +152,17 @@ export class GameScene {
   };
 
   setZoom(z: number) { this.world.scale.set(z); }
+
+  /** Portale (pacchetto gp): alone luminoso dell'interfaccia originale + nome della destinazione. */
+  addPortal(x: number, y: number, label: string) {
+    const node = new Container(); const p = toScreen(x + 0.5, y + 0.5); node.position.set(p.x, p.y); node.zIndex = p.y - 1;
+    const glow = new Sprite(frame(this.a.create, 317, 386, 146, 66)); glow.anchor.set(0.5); glow.scale.set(0.55, 0.5); glow.tint = 0x9fd8ff; node.addChild(glow);
+    const t = new Text({ text: label, style: { fontFamily: "Arial", fontSize: 12, fill: 0x9fe8ff, fontWeight: "bold", stroke: { color: 0x101820, width: 3 } } });
+    t.anchor.set(0.5, 1); t.position.set(0, -14); node.addChild(t);
+    this.layer.addChild(node);
+    let tt = 0; const pulse = (tk: { deltaMS: number }) => { if (glow.destroyed) { this.app.ticker.remove(pulse); return; } tt += tk.deltaMS; glow.alpha = 0.7 + 0.3 * Math.sin(tt / 300); };
+    this.app.ticker.add(pulse);
+  }
 
   /** Solo debug/test: posizione a schermo di ogni entità. */
   debugEntities() {

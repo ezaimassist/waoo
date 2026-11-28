@@ -13,6 +13,8 @@ const STYLE = `
 #gchat{position:fixed;left:10px;bottom:10px;z-index:5;width:min(460px,calc(100vw - 20px));font:13px Arial,sans-serif}
 #glog{max-height:140px;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;color:#fff;text-shadow:0 1px 3px #000;margin-bottom:4px;pointer-events:none}
 #glog div{padding:1px 0}
+#gdead{position:fixed;inset:0;z-index:6;display:grid;place-items:center;background:#300a0acc;color:#fff;font:700 20px Arial,sans-serif;text-align:center}
+#gdead button{margin-top:14px;font:600 16px Arial,sans-serif;padding:12px 18px;border-radius:10px;border:0;background:#2f7d5b;color:#fff;cursor:pointer}
 #gin{width:100%;box-sizing:border-box;padding:8px 10px;border-radius:8px;border:1px solid #36505f;background:#0e1a26cc;color:#fff;font:inherit}
 `;
 
@@ -23,6 +25,7 @@ export class GameController {
   private mapId = -1;
   private me = { id: 0, name: "?", gender: 0, hairStyle: 0, hairColor: 1, speed: 11, x: 0, y: 0, hp: 0, hpMax: 1, mp: 0, mpMax: 1, level: 1, xp: 0, xpMax: 1 };
   private names = new Map<number, string>();
+  private portals: { x: number; y: number; mapId: number }[] = [];
   private chain: Promise<void> = Promise.resolve();
   private moveToken = 0;
   private target: { type: P.VisualType; id: number } | null = null;
@@ -40,7 +43,7 @@ export class GameController {
       const send = this.conn.send.bind(this.conn); this.conn.send = (t: string) => { io.push(">" + t.slice(0, 60)); send(t); };
       const disp = this.conn.dispatch.bind(this.conn); this.conn.dispatch = (r: string) => { if (/^(su|cancel|out|st|mv 1|tp|in 3)/.test(r)) io.push("<" + r.slice(0, 60)); disp(r); };
       this.dbg = (m) => io.push("#" + m);
-      (window as unknown as { __nos: unknown }).__nos = { ents: () => this.scene?.debugEntities(), me: () => ({ ...this.me }), io: () => io.slice(-40) };
+      (window as unknown as { __nos: unknown }).__nos = { ents: () => this.scene?.debugEntities(), me: () => ({ ...this.me, mapId: this.mapId, portals: this.portals.length }), io: () => io.slice(-40), walk: (x: number, y: number) => this.walkTo(x, y) };
     }
     this.buildHud();
     const reg = (h: string, f: (t: string[]) => void | Promise<void>) => this.conn.on(h, (_a, raw) => { const t = raw.split(" "); this.chain = this.chain.then(() => f(t)).catch((e) => console.error(h, e)); });
@@ -52,6 +55,8 @@ export class GameController {
       if (s.type === 1 && s.id === this.me.id) { Object.assign(this.me, { hp: s.hp, mp: s.mp, hpMax: s.hpMax, mpMax: s.mpMax }); this.updateHud(); }
       else this.scene?.setHp(s.type, s.id, s.hpPct); });
     reg("cancel", () => { this.target = null; });
+    reg("die", (t) => { if (+t[1] === 1 && +t[2] === this.me.id) this.showDeath(); });
+    reg("revive", (t) => { if (+t[1] === 1 && +t[2] === this.me.id) document.getElementById("gdead")?.remove(); });
     reg("at", async (t) => this.onAt(P.parseAt(t)));
     reg("in", (t) => { const e = P.parseIn(t); if (!e || !this.scene) return; if (e.type === 1) this.names.set(e.id, e.name); this.scene.upsert(e); if (e.type !== 1) this.scene.setHp(e.type, e.id, e.hp); });
     reg("out", (t) => { const o = P.parseOut(t); this.scene?.remove(o.type, o.id); if (this.target?.id === o.id && this.target.type === o.type) this.target = null; });
@@ -61,6 +66,8 @@ export class GameController {
     reg("say", (t) => { const s = P.parseSay(t); const who = s.type === 1 ? (s.id === this.me.id ? this.me.name : this.names.get(s.id) ?? `#${s.id}`) : "";
       this.addLog(who ? `${who}: ${s.text}` : s.text); });
     reg("sayi", () => {});
+    reg("gp", (t) => { const x = +t[1], y = +t[2], mapId = +t[3]; if (t[6] === "1") return;
+      this.portals.push({ x, y, mapId }); this.scene?.addPortal(x, y, `→ ${this.ga!.mapNames[mapId] || "Mappa " + mapId}`); });
 
     const ok = new Promise<void>((res, rej) => { const off = this.conn.on("OK", () => { off(); res(); }); setTimeout(() => rej(new Error("il server non ha confermato la selezione")), 8000); });
     this.conn.send(`select ${slot}`);
@@ -74,7 +81,8 @@ export class GameController {
       const grid = await loadMapGrid(a.mapId);
       if (!grid) { this.toast(`Mappa ${a.mapId} non disponibile nel client`); return; }
       this.scene?.destroy();
-      this.mapId = a.mapId; this.grid = grid;
+      this.mapId = a.mapId; this.grid = grid; this.portals = []; this.target = null; this.moveToken++;
+      this.toast(this.ga!.mapNames[a.mapId] || `Mappa ${a.mapId}`);
       this.scene = new GameScene(this.app, this.assets, this.ga!, grid);
       this.scene.setZoom(1.5);
       this.scene.onCell = (x, y) => { this.target = null; void this.walkTo(x, y); };
@@ -114,6 +122,12 @@ export class GameController {
       this.me.x = x; this.me.y = y;
       await new Promise((r) => setTimeout(r, this.stepMs()));
     }
+    if (token === this.moveToken) this.tryPortal();
+  }
+
+  /** Se sei sopra un portale, chiedi al server di attraversarlo (preq), come il client originale. */
+  private tryPortal() {
+    if (this.portals.some((p) => Math.max(Math.abs(p.x - this.me.x), Math.abs(p.y - this.me.y)) <= 1)) this.conn.send("preq");
   }
 
   // ---- attacco base (skill 0 = attacco primario): avvicinati e colpisci ----
@@ -138,6 +152,16 @@ export class GameController {
       }
     }
     this.dbg(`fine attacco token=${token === this.moveToken} target=${!!this.target}`);
+  }
+
+  /** Morte: come nel client originale si sceglie come rinascere; qui al punto di salvataggio (revival 1). */
+  private showDeath() {
+    if (document.getElementById("gdead")) return;
+    this.target = null; this.moveToken++;
+    const d = document.createElement("div"); d.id = "gdead";
+    d.innerHTML = `<div>Sei stato sconfitto<br><button id="grev">Rinasci al punto di salvataggio</button></div>`;
+    document.body.appendChild(d);
+    d.querySelector("button")!.addEventListener("click", () => { this.conn.send("revival 1"); setTimeout(() => d.remove(), 3000); });
   }
 
   // ---- HUD e chat ----

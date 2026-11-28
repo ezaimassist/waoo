@@ -41,28 +41,41 @@ for fname, eid, out in [('NStpuData_UK03.NOS', 1593835571, 'select'), ('NStpuDat
     tex(r).save(f'{dst}/ui/{out}.png')
 print('esportati', len(meta), 'sprite e 2 atlanti in', dst)
 
-# Mappe: griglia di camminabilità (stesso file che legge il server), solo mappa 1 per ora.
+# Mappe: tutte le griglie di camminabilità (stessi file che legge il server) + nomi inglesi.
 os.makedirs(dst + '/maps', exist_ok=True)
-for mid in (1,):
-    shutil.copy(os.path.join(parser_dir, 'map', str(mid)), f'{dst}/maps/{mid}.bin')
+for f in os.listdir(os.path.join(parser_dir, 'map')):
+    shutil.copy(os.path.join(parser_dir, 'map', f), f'{dst}/maps/{f}.bin')
+mnames = {}
+for line in open(os.path.join(parser_dir, '_code_uk_MapIDData.txt'), encoding='latin-1').read().replace('\r', '\n').split('\n'):
+    k = line.split('\t')
+    if len(k) >= 2: mnames[k[0]] = k[1]
+maps = {}
+for line in open(os.path.join(parser_dir, 'MapIDData.dat'), encoding='latin-1').read().replace('\r', '\n').split('\n'):
+    t = line.split()
+    if len(t) >= 5 and t[0].isdigit() and t[1].isdigit():
+        for mid in range(int(t[0]), int(t[1]) + 1): maps[mid] = mnames.get(t[4], '')
+json.dump(maps, open(dst + '/maps.json', 'w'))
+print('mappe:', len(os.listdir(dst + '/maps')), 'griglie,', len(maps), 'nomi')
 
-# Mostri: NSmp, id sprite = skin*8 + direzione (verificato per skin 24 e 7), frame 0 di ogni direzione.
+# Mostri/NPC: NSmp, id sprite = skin*8 + direzione. Per ogni (skin, direzione) una striscia con tutti i frame dell'animazione.
 os.makedirs(dst + '/mobs', exist_ok=True)
 from sprite import parse_entry
-want = {s * 8 + d: (s, d) for s in skins for d in range(8)}
 mobs = {}
 for fname in sorted(os.listdir(src)):
     if not (fname.startswith('NSmpData') and len(fname) == 14): continue
     _, ents = read_nt(os.path.join(src, fname))
     for x in ents:
-        if x['id'] in want:
-            fr = parse_entry(x['raw'])
-            if not fr: continue
-            sk, d = want[x['id']]
-            w, h, ax, ay, px = fr[0]
-            to_image(w, h, px).save(f'{dst}/mobs/{sk}_{d}.png')
-            mobs.setdefault(str(sk), {})[str(d)] = {'w': w, 'h': h, 'ax': ax, 'ay': ay, 'frames': len(fr)}
-json.dump(mobs, open(dst + '/mobs.json', 'w'), indent=1)
+        fr = parse_entry(x['raw'])
+        if not fr: continue
+        sk, d = divmod(x['id'], 8)
+        W = sum(f[0] for f in fr); H = max(f[1] for f in fr)
+        strip = Image.new('RGBA', (W, H)); ox = 0; meta = []
+        for w, h, ax, ay, px in fr:
+            strip.paste(to_image(w, h, px), (ox, 0)); meta.append([ox, w, h, ax, ay]); ox += w
+        strip.save(f'{dst}/mobs/{sk}_{d}.png')
+        mobs.setdefault(str(sk), {})[str(d)] = meta
+json.dump(mobs, open(dst + '/mobs.json', 'w'))
+print('skin esportate:', len(mobs))
 
 # Terreno: una texture reale del mondo (NStpData03, id 419: erba, 128x128, 32 bit) per riempire la mappa.
 _, ents = read_nt(os.path.join(src, 'NStpData03.NOS'))
