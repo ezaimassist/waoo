@@ -1,0 +1,25 @@
+# Configurazione HTTPS pronta per pokegrounds.it (certificati Let's Encrypt automatici).
+# setup-vps.ps1 la copia in C:\nos\caddy\Caddyfile. Per un altro dominio usa Caddyfile.template.
+#
+# Richiede: record DNS A di pokegrounds.it, www.pokegrounds.it e gioca.pokegrounds.it verso l'IP della VPS,
+# porte 80 e 443 aperte (firewall di Windows e pannello del provider).
+
+# Portale: registrazione e accesso (NosPortal su 127.0.0.1:5099).
+pokegrounds.it {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:5099
+}
+
+# www -> dominio principale (reindirizzamento permanente, mantiene il percorso).
+www.pokegrounds.it {
+	redir https://pokegrounds.it{uri} permanent
+}
+
+# Gioco: ClientLab --serve su 127.0.0.1:8077. Il game host accetta solo Host/Origin 127.0.0.1:8077,
+# quindi il proxy li riscrive. Gli header COOP/COEP richiesti dal gioco li invia già ClientLab.
+gioca.pokegrounds.it {
+	reverse_proxy 127.0.0.1:8077 {
+		header_up Host 127.0.0.1:8077
+		header_up Origin http://127.0.0.1:8077
+	}
+}

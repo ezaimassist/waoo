@@ -107,9 +107,15 @@ if (-not (Test-Path $clSettings)) {
 Step 'Caddy (HTTPS)'
 New-Item -ItemType Directory -Force "$Root\caddy" | Out-Null
 if (-not (Test-Path "$Root\caddy\caddy.exe")) { Download 'https://caddyserver.com/api/download?os=windows&arch=amd64' "$Root\caddy\caddy.exe" }
-$caddyGlobal = if ($Email) { "{`n`temail $Email`n}" } else { '' }
-(Get-Content "$PSScriptRoot\Caddyfile.template" -Raw).Replace('__GLOBAL__', $caddyGlobal).Replace('__DOMAIN__', $Domain).Replace('__PLAY_DOMAIN__', $PlayDomain) |
-    Set-Content "$Root\caddy\Caddyfile" -Encoding ASCII
+$caddyGlobal = if ($Email) { "{`n`temail $Email`n}`n" } else { '' }
+if ($Domain -eq 'pokegrounds.it' -and $PlayDomain -eq 'gioca.pokegrounds.it') {
+    # Configurazione pronta del repository (deploy\Caddyfile), con l'email facoltativa in testa.
+    $caddyGlobal + (Get-Content "$PSScriptRoot\Caddyfile" -Raw) | Set-Content "$Root\caddy\Caddyfile" -Encoding ASCII
+} else {
+    (Get-Content "$PSScriptRoot\Caddyfile.template" -Raw).Replace('__GLOBAL__', $caddyGlobal).Replace('__DOMAIN__', $Domain).Replace('__PLAY_DOMAIN__', $PlayDomain) |
+        Set-Content "$Root\caddy\Caddyfile" -Encoding ASCII
+}
+& "$Root\caddy\caddy.exe" validate --config "$Root\caddy\Caddyfile" --adapter caddyfile
 
 Step 'Firewall: solo 80 e 443 dall''esterno'
 foreach ($p in 80, 443) {

@@ -17,7 +17,18 @@ giocatore ──https──▶ pokegrounds.it        (portale: registrazione, ac
 - Desktop remoto funzionante e password amministratore robusta.
 
 ## Installazione
-In PowerShell **come Amministratore**, dalla cartella `deploy` di questo repository:
+Guida completa passo per passo (anche per agenti): [`AGENTS.md`](../../AGENTS.md).
+
+Su una VPS **vuota** basta il bootstrap, che scarica git e il repository e poi lancia lo script:
+
+```powershell
+Set-ExecutionPolicy -Scope Process Bypass -Force
+[Net.ServicePointManager]::SecurityProtocol = 'Tls12'
+iwr -UseBasicParsing https://raw.githubusercontent.com/ezaimassist/waoo/ccr-2389c155-ymjljt/nostale-web/deploy/bootstrap.ps1 -OutFile $env:TEMP\bootstrap.ps1
+& $env:TEMP\bootstrap.ps1        # aggiungi -GitHubToken <token> se il repository è privato
+```
+
+Se il repository è già sulla VPS, in PowerShell **come Amministratore**, dalla cartella `deploy`:
 
 ```powershell
 Set-ExecutionPolicy -Scope Process Bypass
