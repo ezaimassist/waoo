@@ -1,0 +1,14 @@
+{
+  "name": "nostale-web",
+  "private": true,
+  "workspaces": [
+    "client",
+    "gateway"
+  ],
+  "scripts": {
+    "dev:client": "npm -w client run dev",
+    "dev:gateway": "npm -w gateway run dev",
+    "build": "npm -w client run build && npm -w gateway run build",
+    "test": "npm -w gateway test"
+  }
+}

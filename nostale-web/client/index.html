@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <meta name="theme-color" content="#101820" />
+  <title>NosTale Web</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #101820; overflow: hidden; touch-action: none; font-family: system-ui, sans-serif; }
+    #game { position: fixed; inset: 0; }
+    #hud { position: fixed; left: 8px; top: 8px; color: #cfe; font-size: 12px; background: #0008; padding: 4px 8px; border-radius: 6px; pointer-events: none; white-space: pre; }
+  </style>
+</head>
+<body>
+  <div id="game"></div>
+  <div id="hud">avvio…</div>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>
