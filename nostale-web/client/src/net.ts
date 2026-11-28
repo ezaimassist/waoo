@@ -1,29 +1,23 @@
-import { PlainCodec, type Codec } from "./protocol";
+/** Trasporto grezzo: un WebSocket verso il gateway che inoltra i byte al server TCP. */
+export class Socket {
+  private ws!: WebSocket;
+  onBytes: (b: Uint8Array) => void = () => {};
+  onClose: () => void = () => {};
 
-type Handler = (args: string[]) => void;
-
-export class Net {
-  private ws?: WebSocket;
-  private handlers = new Map<string, Handler>();
-  constructor(private url: string, private codec: Codec = new PlainCodec()) {}
-
-  on(cmd: string, h: Handler) { this.handlers.set(cmd, h); }
-
-  connect(): Promise<void> {
+  static connect(url: string, timeoutMs = 8000): Promise<Socket> {
     return new Promise((resolve, reject) => {
-      const ws = new WebSocket(this.url);
+      const s = new Socket();
+      const ws = new WebSocket(url);
       ws.binaryType = "arraybuffer";
-      ws.onopen = () => resolve();
-      ws.onerror = () => reject(new Error("connessione fallita"));
-      ws.onmessage = (e) => {
-        for (const p of this.codec.feed(new Uint8Array(e.data as ArrayBuffer))) {
-          const [cmd, ...args] = p.split(" ");
-          this.handlers.get(cmd)?.(args);
-        }
-      };
-      this.ws = ws;
+      const timer = setTimeout(() => { ws.close(); reject(new Error("timeout di connessione")); }, timeoutMs);
+      ws.onopen = () => { clearTimeout(timer); resolve(s); };
+      ws.onerror = () => { clearTimeout(timer); reject(new Error("connessione al gateway fallita")); };
+      ws.onmessage = (e) => s.onBytes(new Uint8Array(e.data as ArrayBuffer));
+      ws.onclose = () => s.onClose();
+      s.ws = ws;
     });
   }
 
-  send(packet: string) { this.ws?.send(this.codec.encode(packet)); }
+  send(b: Uint8Array) { this.ws.send(b); }
+  close() { this.ws.close(); }
 }

@@ -6,14 +6,31 @@
   <meta name="theme-color" content="#101820" />
   <title>NosTale Web</title>
   <style>
-    html, body { margin: 0; height: 100%; background: #101820; overflow: hidden; touch-action: none; font-family: system-ui, sans-serif; }
+    html, body { margin: 0; height: 100%; background: #101820; overflow: hidden; touch-action: none; font-family: system-ui, sans-serif; color: #dfe9f0; }
     #game { position: fixed; inset: 0; }
     #hud { position: fixed; left: 8px; top: 8px; color: #cfe; font-size: 12px; background: #0008; padding: 4px 8px; border-radius: 6px; pointer-events: none; white-space: pre; }
+    #login { position: fixed; inset: 0; display: grid; place-items: center; background: #101820ee; z-index: 2; }
+    #login form { display: grid; gap: 10px; width: min(320px, calc(100vw - 32px)); }
+    #login input, #login button { font: inherit; padding: 12px; border-radius: 8px; border: 1px solid #36505f; background: #182733; color: inherit; }
+    #login button { background: #2f7d5b; border-color: #2f7d5b; cursor: pointer; }
+    #login button:disabled { opacity: .6; }
+    #msg { min-height: 1.4em; font-size: 14px; color: #ffb4a8; }
+    #msg.ok { color: #9fe3b8; }
+    h1 { margin: 0 0 4px; font-size: 22px; }
   </style>
 </head>
 <body>
   <div id="game"></div>
   <div id="hud">avvio…</div>
+  <div id="login">
+    <form id="form" autocomplete="on">
+      <h1>NosTale Web</h1>
+      <input id="user" name="username" placeholder="Account" autocomplete="username" required />
+      <input id="pass" name="password" type="password" placeholder="Password" autocomplete="current-password" required />
+      <button id="go" type="submit">Accedi</button>
+      <div id="msg" role="status"></div>
+    </form>
+  </div>
   <script type="module" src="/src/main.ts"></script>
 </body>
 </html>
